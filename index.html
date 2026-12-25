@@ -43,7 +43,7 @@ aside{flex:1;min-width:280px;max-width:460px}h1{font:700 30px Georgia,serif;marg
 <div class="box"><div id="deck"></div><div id="info"></div><div style="clear:both"></div></div>
 <div class="box" id="msg" aria-live="polite"></div>
 <div id="hand" class="fan"></div>
-<p><button class="btn" id="end" onclick="endTurn()">End turn</button> <label><input type="checkbox" id="warn" checked onchange="render()"> Show ! warnings</label> <label><input type="checkbox" id="snd" checked> Sound</label></p>
+<p><button class="btn" id="end" onclick="endTurn()">End turn</button> <button class="btn" id="re" onclick="reroll()">Reroll hand (free)</button> <label><input type="checkbox" id="warn" checked onchange="render()"> Show ! warnings</label> <label><input type="checkbox" id="snd" checked> Sound</label></p>
 <details class="box"><summary>How to play</summary>
 <p>Capture the enemy king. Each turn you draw cards and your mana refills. Place one Mana piece per turn in your home rows for extra max mana while it survives.</p>
 <p>To summon, click a piece card, then a square in your home rows. Summoned pieces can move from your next turn. Each piece moves once per turn.</p>
@@ -89,7 +89,7 @@ function valid(k,i,o){
   return k==='S'&&x.o===o&&!x.shield&&!hard;
 }
 const usable=(k,p)=>p.mana>=T[k][2]&&(k!=='M'||!p.land)&&(k!=='I'&&k!=='Y'||p.deck.length>0)&&(k!=='V'&&k!=='Y'||S.b.some((x,i)=>x&&valid(k,i,S.turn)))&&(k!=='E'||manaPieces(S.turn).length>=F.E.amt&&p.reach<3);
-function cast(n,i){
+function cast(n,i){S.p[S.turn].reroll=false;
   const p=S.p[S.turn],k=p.hand.splice(n,1)[0],x=S.b[i];p.mana-=T[k][2];
   const draw=m=>{while(m--&&p.deck.length)p.hand.push(p.deck.pop())};
   if(k==='I')draw(F.I.amt);
@@ -111,7 +111,7 @@ function start(vs,keep){
     const d=[];for(const[k,n]of Object.entries(C.n))for(let i=0;i<n;i++)d.push(k);
     for(let i=d.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}
     const hand=['M','M','P',...d.splice(0,2)];
-    return{deck:d,hand,max:C.start,mana:C.start,land:false,reach:0}})};
+    return{deck:d,hand,max:C.start,mana:C.start,land:false,reach:0,reroll:true}})};
   S.b[(H-1)*W+((W-1)>>1)]={k:'K',o:0};S.b[W>>1]={k:'K',o:1};
   begin('White moves first.');
 }
@@ -155,8 +155,8 @@ const manaPieces=o=>S.b.flatMap((x,i)=>x&&x.o===o&&F[x.k].mana>0?[i]:[]);
 const maxMana=o=>Math.max(0,S.p[o].max+sum(o,'mana'));
 function cost(i){return T[S.b[i].k][3]}
 function playMana(n){const p=S.p[S.turn];p.hand.splice(n,1);p.max++;p.mana++;p.land=true;S.msg='Max mana is now '+maxMana(S.turn)+'.'}
-function summon(n,sq){const p=S.p[S.turn],k=p.hand.splice(n,1)[0];p.mana-=T[k][2];S.b[sq]={k,o:S.turn,tired:!has(k,'haste'),hasted:has(k,'haste'),life:F[k].counter};if(k==='M'){p.land=true;p.mana+=F.M.mana}S.msg=NAME[S.turn]+' summoned a '+T[k][0]+'.'}
-function move(i,j){
+function summon(n,sq){S.p[S.turn].reroll=false;const p=S.p[S.turn],k=p.hand.splice(n,1)[0];p.mana-=T[k][2];S.b[sq]={k,o:S.turn,tired:!has(k,'haste'),hasted:has(k,'haste'),life:F[k].counter};if(k==='M'){p.land=true;p.mana+=F.M.mana}S.msg=NAME[S.turn]+' summoned a '+T[k][0]+'.'}
+function move(i,j){S.p[S.turn].reroll=false;
   const x=S.b[i],t=S.b[j];S.p[x.o].mana-=cost(i);x.tired=true;S.b[j]=x;S.b[i]=null;
   if(x.k==='P'&&(j/W|0)===(x.o?H-1:0))x.k='Q';
   S.msg=NAME[x.o]+' moved a '+T[x.k][0]+(t?' and captured a '+T[t.k][0]:'')+'.';
@@ -186,9 +186,19 @@ function clickCard(n){
   else{S.sel={card:n};S.msg=T[k][0]+': choose a highlighted square.'}
   render();push();
 }
+function reroll(){
+  const p=S.p[S.turn];if(!mine()||!p.reroll)return;
+  const n=p.hand.length,d=[...p.deck,...p.hand];
+  for(let i=d.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}
+  const hand=[];
+  for(const k of['M','M','P']){const at=d.indexOf(k);if(at>=0&&hand.length<n)hand.push(...d.splice(at,1))}
+  while(hand.length<n&&d.length)hand.push(d.pop());
+  Object.assign(p,{deck:d,hand,reroll:false});S.sel=null;S.msg=NAME[S.turn]+' rerolled their hand.';
+  tone([440,554,659]);render();push();
+}
 function endTurn(){
   if(!mine())return;
-  S.turn^=1;
+  S.p[S.turn].reroll=false;S.turn^=1;
   if(ai&&S.turn){begin('Computer is thinking…');setTimeout(aiStep,600,game);return}
   begin(NAME[S.turn]+"'s turn.");push();
 }
@@ -267,7 +277,7 @@ function sounds(){
 }
 addEventListener('pointerdown',()=>{if(ac)ac.resume()});
 function render(){
-  sounds();
+  sounds();$('re').hidden=!(mine()&&S.p[S.turn].reroll);
   const s=S.sel,p=S.p[view()];
   const go=s&&s.sq!=null?targets(s.sq):[];
   board.innerHTML='';board.classList.toggle('flip',!!net&&net.me===1);tip.style.display='none';
@@ -427,7 +437,7 @@ const bits=(all,a)=>all.reduce((n,v,i)=>n|(a.includes(v)?1<<i:0),0),unbits=(all,
 function pack(){
   return{t:S.turn,o:S.over,m:S.msg,c:Object.keys(GEN).map(k=>C[k]),
     k:Object.keys(T).map(k=>{const a=F[k];return[T[k][2],T[k][3],a.counter,a.mana,a.draw,a.amt,bits(Object.keys(FX),a.fx),bits(TAGS,a.tags)]}),
-    p:S.p.map(p=>[p.deck.join(''),p.hand.join(''),p.max,p.mana,+p.land,p.reach]),
+    p:S.p.map(p=>[p.deck.join(''),p.hand.join(''),p.max,p.mana,+p.land,p.reach,+p.reroll]),
     b:S.b.flatMap((x,i)=>x?[[i,x.k,x.o,FLAGS.reduce((a,f,j)=>a|(x[f]?1<<j:0),0),x.life||0]]:[])};
 }
 function unpack(d){
@@ -435,7 +445,7 @@ function unpack(d){
   Object.keys(T).forEach((k,i)=>{const v=d.k[i];T[k][2]=+v[0];T[k][3]=+v[1];Object.assign(F[k],{counter:+v[2],mana:+v[3],draw:+v[4],amt:+v[5],fx:unbits(Object.keys(FX),v[6]),tags:unbits(TAGS,v[7])})});
   apply();
   S={turn:d.t?1:0,over:!!d.o,msg:String(d.m),sel:null,b:Array(W*H).fill(null),
-    p:d.p.map(a=>({deck:[...a[0]],hand:[...a[1]],max:+a[2],mana:+a[3],land:!!a[4],reach:+a[5]}))};
+    p:d.p.map(a=>({deck:[...a[0]],hand:[...a[1]],max:+a[2],mana:+a[3],land:!!a[4],reach:+a[5],reroll:!!a[6]}))};
   for(const[i,k,o,f,life]of d.b){const x={k,o:o?1:0,life:+life};FLAGS.forEach((n,j)=>x[n]=!!(f&1<<j));S.b[i]=x}
 }
 function say(t){netmsg.textContent=t}
