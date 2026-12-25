@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mana Chess</title>
+<meta name="claude:search" content="Mana Chess is a playable mix of chess and a trading card game on a board you can resize (8 by 10 by default). Players draw cards, build mana, summon chess pieces and try to capture the enemy king, against the computer or a friend on one device.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;--bg:#e8e6ef;--fg:#201b33;--panel:#fff;--a:#b8b0d0;--b:#7a6f9c;--mana:#1769aa;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#17132a;--fg:#ece9f7;--panel:#241e3d;--mana:#6cc4ff}}
+:root[data-theme=dark]{--bg:#17132a;--fg:#ece9f7;--panel:#241e3d;--mana:#6cc4ff}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif}
+main{display:flex;gap:16px;padding:12px;justify-content:center;align-items:flex-start;flex-wrap:wrap}
+#board{display:grid;grid-template-columns:repeat(var(--w),1fr);width:min(100%,calc((100vh - 24px)*var(--w)/var(--h)));min-width:280px;container-type:inline-size}
+.sq.warn::after{content:'!';position:absolute;top:1px;right:1px;width:calc(34cqw/var(--w));height:calc(34cqw/var(--w));border-radius:50%;background:#d4213d;color:#fff;text-shadow:none;font:900 calc(28cqw/var(--w))/calc(34cqw/var(--w)) system-ui}
+.sq{position:relative;aspect-ratio:1;border:0;padding:0;background:var(--a);font-size:calc(76cqw/var(--w));line-height:1;cursor:pointer;font-family:"Segoe UI Symbol","DejaVu Sans",serif}
+.sq.d{background:var(--b)}.p0{color:#fffdf2;text-shadow:0 0 2px #000,0 0 2px #000}.p1{color:#120c22;text-shadow:0 0 2px #fff}
+.sq.sel{background:#e9b93f}.sq.go{box-shadow:inset 0 0 0 3px #19a974}.sq.hit{box-shadow:inset 0 0 0 4px #e0364c}.sq.tired{opacity:.7}.sq.check{background:#e0364c}
+aside{flex:1;min-width:280px;max-width:460px}h1{font:700 30px Georgia,serif;margin:0 0 6px}
+.box{background:var(--panel);border-radius:8px;padding:10px;margin-bottom:10px}
+.mana{color:var(--mana);font-weight:700;font-size:20px}
+.fan{display:flex;justify-content:center;align-items:flex-start;padding:30px 0 34px}#foe{padding:0 0 44px}
+.card{position:relative;flex:none;width:90px;height:132px;transform-origin:50% 100%;transform:translateY(var(--y)) rotate(var(--r));transition:transform .22s cubic-bezier(.3,1.5,.5,1);box-shadow:0 3px 8px #0005;border:2px solid var(--b);border-radius:8px;background:var(--panel);color:var(--fg);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:6px;font:inherit;font-size:11px;line-height:1.15}
+.card::after{content:'';position:absolute;top:100%;left:0;right:0;height:18px}
+.fan{position:relative;cursor:pointer}.card{pointer-events:none}
+.card.up,.card:focus-visible{transform:translateY(-14px) scale(1.28);z-index:5}
+#foe .card{width:74px;height:106px;font-size:10px;transform-origin:50% 0}#foe .card::after{top:auto;bottom:100%}#foe .card.up{transform:translateY(8px) scale(1.35)}
+.card.sp{border-color:#a4489c}.sq.frozen{background:#8fd8ff}.sq.shield{box-shadow:inset 0 0 0 4px #e9b93f}
+#tip{position:fixed;pointer-events:none;width:26px;height:26px;border-radius:50%;background:#1769aa;color:#fff;border:2px solid #fff;font:700 13px/22px system-ui;text-align:center;display:none;z-index:20}
+.sq.peek{background-image:radial-gradient(circle,#e0364c 0 22%,transparent 24%)}
+#board.flip,#board.flip .sq{transform:rotate(180deg)}#code{width:90px;font:inherit;padding:8px;text-transform:uppercase}
+#cfg input{width:56px;font:inherit}#cfg td{padding:2px 4px}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+.card i{font-style:normal;font-size:30px;font-family:"Segoe UI Symbol","DejaVu Sans",serif}.card.mc{border-color:var(--mana)}.card.sel{outline:3px solid #e9b93f}.card.no{filter:grayscale(1) brightness(.75)}
+.btn{font:inherit;padding:8px 12px;border-radius:6px;border:1px solid var(--b);background:var(--panel);color:var(--fg);cursor:pointer;margin:0 4px 6px 0}
+#deck{float:right;width:56px;height:76px;border-radius:7px;background:repeating-linear-gradient(45deg,#4b3b86 0 6px,#2f2458 6px 12px);color:#fff;display:grid;place-items:center;font-weight:700;box-shadow:3px 3px 0 var(--b)}
+#cover{position:fixed;inset:0;background:var(--bg);display:none;place-content:center;text-align:center;padding:20px}
+</style></head><body>
+<main><div id="board"></div><aside>
+<h1>Mana Chess</h1>
+<div><button class="btn" onclick="start(true)">New game vs computer</button><button class="btn" onclick="start(false)">New 2-player game</button></div>
+<div class="box"><button class="btn" onclick="host()">Host online game</button> <input id="code" maxlength="5" placeholder="Code" aria-label="Party code"> <button class="btn" onclick="joinGame()">Join</button><div id="netmsg" aria-live="polite"></div></div>
+<div id="foe" class="fan" aria-label="Opponent's hand"></div>
+<div class="box"><div id="deck"></div><div id="info"></div><div style="clear:both"></div></div>
+<div class="box" id="msg" aria-live="polite"></div>
+<div id="hand" class="fan"></div>
+<p><button class="btn" id="end" onclick="endTurn()">End turn</button> <label><input type="checkbox" id="warn" checked onchange="render()"> Show ! warnings</label></p>
+<details class="box"><summary>How to play</summary>
+<p>Capture the enemy king. Each turn you draw cards and your mana refills. Play one mana card per turn to raise your max mana by 1.</p>
+<p>To summon, click a piece card, then a square in your home rows. Summoned pieces can move from your next turn. Each piece moves once per turn.</p>
+<p>Costs are on the cards and in Settings. Hover a piece to see its move cost, and hover an enemy piece to see where it can go (on touch, tap it). Each Captain makes your cheap pieces (cost under 3) cheaper to move. Walls can also go next to any of your pieces. A red ! marks your pieces in danger. A hasted piece can't capture a king.</p>
+<p>Pieces move as in chess. Pawns may step 2 from home rows and become queens on the far row. There is no castling, en passant or checkmate: a king in danger glows red.</p>
+<p>Spells are used up when cast. Frozen pieces turn blue. Shielded pieces have a gold border and can't be captured or burned until your next turn. </p></details>
+<details class="box"><summary>Settings</summary><div id="cfg"></div><button class="btn" onclick="save()">Save and start new game</button><button class="btn" onclick="reset()">Restore defaults</button></details>
+</aside></main>
+<div id="tip"></div>
+<div id="cover"><div><h1 id="who"></h1><button class="btn" onclick="cover.style.display='none'">Show my hand</button></div></div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const T={P:['Pawn','♟',1,2,1],N:['Knight','♞',3,3,3],B:['Bishop','♝',3,3,3],R:['Rook','♜',5,4,5],Q:['Queen','♛',8,5,9],K:['King','♚',0,1,100],M:['Mana','◆',0,0,0,'+1 max mana'],
+O:['Crystal','◈',0,0,3,''],G:['Sage','✪',7,1,6,'1 step diagonally. Draw 1 extra per turn'],C:['Captain','⚑',4,2,4,'No captures. Neighbors move 3 cheaper'],A:['Squire','✕',1,0,1,'1 step diagonally'],W:['Chariot','✚',3,2,3,'Rook moves, up to 3'],L:['Wall','▦',3,0,0,'Immovable, untakeable, 5 turns'],
+V:['Sacrifice','†',0,0,0,'Lose a piece (not king): +3 mana'],Y:['Tribute','‡',0,0,0,'Lose a piece costing over 4: draw 5'],
+I:['Insight','✦',5,0,0,'Draw 3 cards'],E:['Expand','⇈',0,0,0,'Lose 4 max mana: summon 1 row further'],F:['Freeze','❄',2,0,0,'Enemy piece (not king) can’t move next turn'],H:['Haste','➠',4,0,0,'A waiting piece can move now, but can’t take a king'],U:['Surge','⚡',0,0,0,'+2 mana this turn only'],X:['Fireball','✹',5,0,0,'Destroy an enemy minor piece (not rook, queen)'],S:['Shield','⛨',2,0,0,'Your piece can’t be captured for a turn']};
+const isSpell=k=>'IEFHXSUVY'.includes(k);
+const $=id=>document.getElementById(id),g=k=>T[k][1]+'\uFE0E',NAME=['White','Black'];
+let S,ai,game=0;
+const home=(i,o)=>{const n=(C.rows+S.p[o].reach)*W;return o?i<n:i>=W*H-n};
+const threatened=o=>new Set(S.b.flatMap((x,i)=>x&&x.o!==o&&!(x.frozen&&x.o!==S.turn)?targets(i,true):[]));
+function risky(i,j,before){
+  const x=S.b[i],t=S.b[j];S.b[j]=x;S.b[i]=null;
+  const a=threatened(x.o),r=a.has(j)||[...a].some(q=>S.b[q]&&S.b[q].o===x.o&&!before.has(q));
+  S.b[i]=x;S.b[j]=t;return r;
+}
+function valid(k,i,o){
+  const x=S.b[i];
+  if('PNBRQCAWLOG'.includes(k))return!x&&(home(i,o)||k==='L'&&S.b.some((y,j)=>y&&y.o===o&&near(i,j)));
+  if(!x)return false;
+  if(k==='F')return x.o!==o&&!'KLO'.includes(x.k)&&!x.frozen;
+  if(k==='X')return x.o!==o&&'PNBCAWOG'.includes(x.k)&&!x.shield;
+  if(k==='H')return x.o===o&&x.tired&&!x.frozen&&!'LO'.includes(x.k);
+  if(k==='V')return x.o===o&&x.k!=='K';
+  if(k==='Y')return x.o===o&&T[x.k][2]>4;
+  return k==='S'&&x.o===o&&!x.shield&&x.k!=='L';
+}
+const usable=(k,p)=>p.mana>=T[k][2]&&(k!=='M'||!p.land)&&(k!=='I'&&k!=='Y'||p.deck.length>0)&&(k!=='V'&&k!=='Y'||S.b.some((x,i)=>x&&valid(k,i,S.turn)))&&(k!=='E'||p.max>=C.expand&&p.reach<3);
+function cast(n,i){
+  const p=S.p[S.turn],k=p.hand.splice(n,1)[0],x=S.b[i];p.mana-=T[k][2];
+  const draw=m=>{while(m--&&p.deck.length)p.hand.push(p.deck.pop())};
+  if(k==='I')draw(3);
+  if(k==='V'){S.b[i]=null;p.mana+=C.sac}
+  if(k==='Y'){S.b[i]=null;draw(5)}
+  if(k==='E'){p.max-=C.expand;p.mana=Math.min(p.mana,maxMana(S.turn));p.reach++}
+  if(k==='F')x.frozen=true;
+  if(k==='H'){x.tired=false;x.hasted=true}
+  if(k==='U')p.mana+=C.surge;
+  if(k==='S')x.shield=true;
+  if(k==='X')S.b[i]=null;
+  S.msg=NAME[S.turn]+' cast '+T[k][0]+(x?' on a '+T[x.k][0]:'')+'.';
+}
+function start(vs,keep){
+  if(!keep)leave();
+  game++;ai=vs;cover.style.display='none';
+  S={b:Array(W*H).fill(null),turn:0,sel:null,over:false,p:[0,1].map(()=>{
+    const d=[];for(const[k,n]of Object.entries(C.n))for(let i=0;i<n;i++)d.push(k);
+    for(let i=d.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}
+    const hand=['M','M','P',...d.splice(0,2)];
+    return{deck:d,hand,max:1,mana:1,land:false,reach:0}})};
+  S.b[(H-1)*W+((W-1)>>1)]={k:'K',o:0};S.b[W>>1]={k:'K',o:1};
+  begin('White moves first.');
+}
+function begin(note){
+  const p=S.p[S.turn];p.mana=maxMana(S.turn);p.land=false;S.sel=null;
+  for(let d=0;d<C.draw+count('G',S.turn)&&p.deck.length;d++)p.hand.push(p.deck.pop());
+  S.b.forEach((x,i)=>{if(x){if(x.k==='L'&&x.o===S.turn&&--x.life<=0)S.b[i]=null;x.tired=false;x.hasted=false;if(x.o===S.turn)x.shield=false;else x.frozen=false}});
+  S.msg=note;render();
+}
+// target squares for the piece on i
+function targets(i,attackOnly){
+  const b=S.b,{k,o}=b[i],r=i/W|0,c=i%W,out=[];
+  if('LO'.includes(k)||k==='C'&&attackOnly)return out;
+  const at=(y,x)=>y>=0&&y<H&&x>=0&&x<W?y*W+x:-1;
+  const add=j=>{if(j>=0&&(!b[j]||b[j].o!==o&&!b[j].shield&&b[j].k!=='L'&&!(b[i].hasted&&b[j].k==='K')))out.push(j)};
+  if(k==='P'){
+    const d=o?1:-1;
+    for(const x of[c-1,c+1]){const j=at(r+d,x);if(j>=0&&(attackOnly||b[j]&&b[j].o!==o))add(j)}
+    if(!attackOnly){const j=at(r+d,c);if(j>=0&&!b[j]){out.push(j);const q=at(r+2*d,c);if((o?r<C.rows:r>=H-C.rows)&&q>=0&&!b[q])out.push(q)}}
+    return out;
+  }
+  const orth=[[1,0],[-1,0],[0,1],[0,-1]],diag=[[1,1],[1,-1],[-1,1],[-1,-1]];
+  if(k==='N')for(const[y,x]of[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]])add(at(r+y,c+x));
+  else for(const[y,x]of'RW'.includes(k)?orth:'BAG'.includes(k)?diag:[...orth,...diag])for(let n=1;n<=('KACG'.includes(k)?1:k==='W'?3:Math.max(W,H));n++){
+    const j=at(r+y*n,c+x*n);if(j<0)break;add(j);if(b[j])break}
+  return k==='C'?out.filter(j=>!b[j]):out;
+}
+function hover(i){
+  const x=S.b[i];if(!x)return;
+  if(x.o!==(view()))for(const j of[...targets(i),...targets(i,true)])board.children[j].classList.add('peek');
+  if('LO'.includes(x.k))return;
+  const q=board.children[i].getBoundingClientRect();
+  tip.textContent=cost(i);tip.style.cssText='display:block;left:'+(q.right-18)+'px;top:'+(q.top-8)+'px';
+}
+function unhover(){tip.style.display='none';for(const e of board.children)e.classList.remove('peek')}
+const attacked=(sq,by)=>S.b.some((x,i)=>x&&x.o===by&&!(x.frozen&&x.o!==S.turn)&&targets(i,true).includes(sq));
+const canMove=i=>{const x=S.b[i];return x&&x.o===S.turn&&!x.tired&&!x.frozen&&!'LO'.includes(x.k)&&S.p[S.turn].mana>=cost(i)};
+const near=(i,j)=>Math.abs((j/W|0)-(i/W|0))<2&&Math.abs(j%W-i%W)<2;
+const count=(k,o)=>S.b.filter(x=>x&&x.k===k&&x.o===o).length;
+const maxMana=o=>S.p[o].max+C.crystal*count('O',o);
+function cost(i){
+  const x=S.b[i];
+  return Math.max(0,T[x.k][3]-(T[x.k][2]<3?C.disc*count('C',x.o):0));
+}
+function playMana(n){const p=S.p[S.turn];p.hand.splice(n,1);p.max++;p.mana++;p.land=true;S.msg='Max mana is now '+maxMana(S.turn)+'.'}
+function summon(n,sq){const p=S.p[S.turn],k=p.hand.splice(n,1)[0];p.mana-=T[k][2];S.b[sq]={k,o:S.turn,tired:true,life:C.wall};S.msg=NAME[S.turn]+' summoned a '+T[k][0]+'.'}
+function move(i,j){
+  const x=S.b[i],t=S.b[j];S.p[x.o].mana-=cost(i);x.tired=true;S.b[j]=x;S.b[i]=null;
+  if(x.k==='P'&&(j/W|0)===(x.o?H-1:0))x.k='Q';
+  S.msg=NAME[x.o]+' moved a '+T[x.k][0]+(t?' and captured a '+T[t.k][0]:'')+'.';
+  if(t&&t.k==='K'){S.over=true;S.msg=NAME[x.o]+' took the king and wins!'}
+}
+const view=()=>net?net.me:ai?0:S.turn;
+const mine=()=>!S.over&&(net?net.ready&&S.turn===net.me:!(ai&&S.turn===1));
+function clickSq(i){
+  if(!mine())return;
+  const s=S.sel,p=S.p[S.turn];
+  if(s&&s.card!=null&&valid(p.hand[s.card],i,S.turn)){(isSpell(p.hand[s.card])?cast:summon)(s.card,i);S.sel=null}
+  else if(s&&s.sq!=null&&targets(s.sq).includes(i)){move(s.sq,i);S.sel=null}
+  else if(canMove(i)){S.sel={sq:i};S.msg=T[S.b[i].k][0]+': moving costs '+cost(i)+' mana.'}
+  else{S.sel=null;const x=S.b[i];S.peek=x&&x.o!==S.turn?i:null;if(x&&x.o===S.turn)S.msg='LO'.includes(x.k)?T[x.k][0]+' can’t move.':x.frozen?'That piece is frozen.':x.tired?'That piece must wait until next turn.':'Moving it needs '+cost(i)+' mana.'}
+  render();push();
+}
+function clickCard(n){
+  if(!mine())return;
+  const p=S.p[S.turn],k=p.hand[n];S.sel=null;
+  if(!usable(k,p))S.msg=k==='M'?'Only one mana card per turn.':k==='E'?'Expand needs '+C.expand+' max mana and works up to 3 times.':k==='I'&&!p.deck.length?'Your deck is empty.':'VY'.includes(k)?'You have nothing you can sacrifice for this.':T[k][0]+' needs '+T[k][2]+' mana.';
+  else if(k==='M')playMana(n);
+  else if('IEU'.includes(k))cast(n);
+  else{S.sel={card:n};S.msg=T[k][0]+': choose a highlighted square.'}
+  render();push();
+}
+function endTurn(){
+  if(!mine())return;
+  S.turn^=1;
+  if(ai&&S.turn){begin('Computer is thinking…');setTimeout(aiStep,600,game);return}
+  begin(NAME[S.turn]+"'s turn.");push();
+}
+function aiStep(id){
+  if(id!==game||S.over)return;
+  const p=S.p[1],m=p.hand.indexOf('M');
+  if(m>=0&&!p.land){playMana(m);return next()}
+  const king=c=>S.b.findIndex(x=>x&&x.o===c&&x.k==='K');
+  let best=null,top=0.5;
+  const consider=(score,fn)=>{score+=Math.random()*.3;if(score>top){top=score;best=fn}};
+  const mk=king(1),inCheck=attacked(mk,0),ek=king(0);
+  const dist=a=>Math.abs((a/W|0)-(ek/W|0))+Math.abs(a%W-ek%W);
+  S.b.forEach((x,i)=>{if(!canMove(i))return;
+    for(const j of targets(i)){
+      const t=S.b[j],val=T[x.k][4];
+      S.b[j]=x;S.b[i]=null;
+      const risk=attacked(j,0),safeKing=!attacked(x.k==='K'?j:mk,0);
+      S.b[i]=x;S.b[j]=t;
+      let s=t?T[t.k][4]*10:0;
+      if(t&&t.k==='K')s=1e5;
+      if(risk)s-=val*(x.k==='K'?50:7);
+      else if(attacked(i,0))s+=val*5;
+      if(inCheck&&safeKing)s+=500;
+      if(x.k!=='K')s+=(dist(i)-dist(j))*.6+(x.k==='P'?.3:0);
+      consider(s,()=>move(i,j));
+    }});
+  p.hand.forEach((k,n)=>{if(k==='M'||p.mana<T[k][2])return;
+    if(!isSpell(k))for(let sq=0;sq<W*H;sq++)if(valid(k,sq,1)){
+      S.b[sq]={k,o:1};const risk=attacked(sq,0),block=inCheck&&!attacked(mk,0);S.b[sq]=null;
+      consider((T[k][4]*3||1)+(sq/W|0)*.3-(risk?T[k][4]*6:0)+(block?400:0),()=>summon(n,sq));
+    }});
+  p.hand.forEach((k,n)=>{
+    if(!isSpell(k)||!usable(k,p))return;
+    if(k==='I')return consider(4,()=>cast(n));
+    if(k==='E'){if(p.max>=C.expand+4)consider(2,()=>cast(n));return}
+    if(k==='U'){const near=c=>c>p.mana&&c<=p.mana+C.surge;
+      if(p.hand.some(h=>h!=='M'&&near(T[h][2]))||S.b.some((x,i)=>x&&x.o===1&&!x.tired&&!x.frozen&&near(cost(i))))consider(3,()=>cast(n));return}
+    S.b.forEach((x,i)=>{
+      if(!valid(k,i,1))return;
+      const v=T[x.k][4];let s=0;
+      if(k==='X'){S.b[i]=null;s=v*10+(inCheck&&!attacked(mk,0)?500:0);S.b[i]=x}
+      if(k==='F'&&v>=3)s=v*2;
+      if(k==='S'&&attacked(i,0))s=x.k==='K'?600:v*6;
+      if(k==='V'&&attacked(i,0)&&p.hand.some(h=>T[h][2]>p.mana&&T[h][2]<=p.mana+C.sac))s=3;
+      if(k==='Y'&&(attacked(i,0)||p.hand.length<4))s=4;
+      if(k==='H'&&p.mana-T.H[2]>=cost(i))for(const j of targets(i))if(S.b[j]&&S.b[j].k!=='K')s=Math.max(s,T[S.b[j].k][4]*8);
+      consider(s,()=>cast(n,i));
+    });
+  });
+  if(best){best();return next()}
+  S.turn=0;begin('Your turn. '+(S.msg==='Computer is thinking…'?'The computer passed.':'Computer: '+S.msg));
+  function next(){render();if(!S.over)setTimeout(aiStep,600,id)}
+}
+function render(){
+  const s=S.sel,p=S.p[view()];
+  const go=s&&s.sq!=null?targets(s.sq):[];
+  board.innerHTML='';board.classList.toggle('flip',!!net&&net.me===1);tip.style.display='none';
+  const held=s&&s.card!=null?S.p[S.turn].hand[s.card]:null;
+  const show=$('warn').checked,me0=view(),A=threatened(me0);
+  S.b.forEach((x,i)=>{
+    const e=document.createElement('button');
+    if(show&&((x&&x.o===me0&&A.has(i))||(go.includes(i)&&risky(s.sq,i,A))||(held&&held!=='L'&&!x&&valid(held,i,S.turn)&&A.has(i))))e.classList.add('warn');
+    e.className+=' sq'+(((i/W|0)+i%W)%2?' d':'');
+    if(x){e.innerHTML=g(x.k)+(x.k==='L'?'<small>'+x.life+'</small>':'');e.classList.add('p'+x.o);if(x.tired)e.classList.add('tired');
+      if(x.k==='K'&&attacked(i,x.o^1))e.classList.add('check')}
+    if(s&&s.sq===i)e.classList.add('sel');
+    if(go.includes(i))e.classList.add(x?'hit':'go');
+    if(held&&valid(held,i,S.turn))e.classList.add(x?'hit':'go');
+    if(x){if(x.frozen)e.classList.add('frozen');if(x.shield)e.classList.add('shield');
+      e.onmouseenter=()=>hover(i);e.onmouseleave=unhover}
+    e.setAttribute('aria-label','row '+(14-(i/W|0))+' column '+(i%W+1)+(x?' '+NAME[x.o]+' '+T[x.k][0]:''));
+    e.onclick=()=>clickSq(i);board.append(e)});
+  const me=view(),o=S.p[me^1];
+  info.innerHTML=`<b>${ai||net?'You ('+NAME[me]+')':NAME[me]}</b><div class="mana">◆ ${p.mana} / ${maxMana(me)} mana</div><small>${ai?'Computer':NAME[me^1]}: ${maxMana(me^1)} max mana, ${o.hand.length} cards</small>`;
+  deck.textContent=p.deck.length;deck.title='Cards left in your deck';
+  msg.textContent=S.msg;
+  if(S.peek!=null){hover(S.peek);S.peek=null}
+  fan(hand,p,true);fan(foe,o,false);
+  $('end').disabled=!mine();
+}
+function fan(el,p,own){
+  el.innerHTML='';
+  const n=p.hand.length,w=own?90:74,mid=(n-1)/2;
+  const gap=n>1?Math.min(-10,((el.clientWidth||340)-40-w*n)/(n-1)):0;
+  p.hand.forEach((k,j)=>{
+    const e=document.createElement('button'),d=j-mid,sel=own&&S.sel&&S.sel.card===j;
+    e.className='card'+(k==='M'?' mc':isSpell(k)?' sp':'')+(own&&!(mine()&&usable(k,p))?' no':'')+(sel?' sel':'');
+    const a=d*Math.min(6,36/n),y=d*d*Math.min(3,60/(n*n));
+    e.style.setProperty('--r',(own?a:-a)+'deg');e.style.setProperty('--y',(own?y-(sel?16:0):-y)+'px');
+    if(j)e.style.marginLeft=gap+'px';
+    const text=k==='M'?T[k][5]:isSpell(k)?(T[k][2]?T[k][2]+' mana. ':'')+T[k][5]:'Cost '+T[k][2]+('LO'.includes(k)?'. ':', move '+T[k][3]+'. ')+(T[k][5]||'');
+    e.innerHTML=`<b>${T[k][0]}</b><i>${g(k)}</i><span>${text}</span>`;
+    if(own)e.onclick=()=>clickCard(j);
+    el.append(e)});
+  const pick=v=>{
+    const c=el.children,x=v.clientX-el.getBoundingClientRect().left,z=c[c.length-1];
+    if(!z||x<c[0].offsetLeft-12||x>z.offsetLeft+z.offsetWidth+12)return-1;
+    let k=0;for(let j=1;j<c.length;j++)if(c[j].offsetLeft<=x)k=j;return k;
+  };
+  const lift=k=>[...el.children].forEach((c,j)=>c.classList.toggle('up',j===k));
+  el.onmousemove=v=>lift(pick(v));el.onmouseleave=()=>lift(-1);
+  el.onclick=v=>{if(own&&v.target===el){const k=pick(v);if(k>=0)clickCard(k)}};
+}
+const C={w:8,h:10,draw:2,rows:2,surge:2,sac:3,expand:4,disc:1,crystal:2,wall:5,n:{M:16,O:10,G:2,P:10,N:4,B:4,R:4,Q:2,C:2,A:4,W:3,L:2,I:2,E:2,F:2,H:2,X:2,S:2,U:5,V:2,Y:2}};
+const LABEL={w:'Board width',h:'Board height',draw:'Cards drawn per turn',rows:'Home rows',surge:'Surge mana',sac:'Sacrifice mana',expand:'Expand: max mana lost',disc:'Captain discount',crystal:'Crystal max mana',wall:'Wall turns'};
+const snapshot=()=>JSON.stringify({C,T:Object.fromEntries(Object.entries(T).map(([k,t])=>[k,[t[2],t[3]]]))});
+const DEFAULTS=snapshot();
+function load(json){
+  const d=JSON.parse(json);Object.assign(C,d.C,{n:{...C.n,...d.C.n}});
+  for(const k in d.T)if(T[k]){T[k][2]=d.T[k][0];T[k][3]=d.T[k][1]}
+}
+function apply(){
+  W=C.w;H=C.h;
+  T.E[5]='Lose '+C.expand+' max mana: summon 1 row further';T.U[5]='+'+C.surge+' mana this turn only';
+  T.V[5]='Lose a piece (not king): +'+C.sac+' mana';T.C[5]='No captures. Cheap pieces move '+C.disc+' less';T.O[5]='+'+C.crystal+' max mana while on board. Can’t move';
+  T.L[5]='Immovable, untakeable, '+C.wall+' turns';
+  board.style.setProperty('--w',W);board.style.setProperty('--h',H);
+  const num=(id,v)=>v==null?'':`<input type="number" min="0" max="99" id="${id}" value="${v}" aria-label="${id}">`;
+  cfg.innerHTML='<table>'+Object.keys(LABEL).map(k=>`<tr><td>${LABEL[k]}</td><td>${num('c_'+k,C[k])}</td></tr>`).join('')+'</table><table><tr><td>Card</td><td>Cost</td><td>Move</td><td>Copies</td></tr>'+
+    Object.keys(T).map(k=>`<tr><td>${T[k][0]}</td><td>${num('p_'+k,'MK'.includes(k)?null:T[k][2])}</td><td>${num('m_'+k,'PNBRQKCAWG'.includes(k)?T[k][3]:null)}</td><td>${num('n_'+k,k==='K'?null:C.n[k])}</td></tr>`).join('')+'</table>';
+}
+function save(){
+  const read=(id,old)=>{const e=$(id);return e&&e.value!==''?Math.min(99,Math.max(0,Math.round(+e.value))):old};
+  for(const k in LABEL)C[k]=read('c_'+k,C[k]);
+  C.w=Math.min(16,Math.max(4,C.w));C.h=Math.min(20,Math.max(6,C.h));C.rows=Math.min(C.h>>1,Math.max(1,C.rows));
+  for(const k in T){T[k][2]=read('p_'+k,T[k][2]);T[k][3]=read('m_'+k,T[k][3]);if(k!=='K')C.n[k]=read('n_'+k,C.n[k])}
+  try{localStorage.setItem('manaChess2',snapshot())}catch(e){}
+  apply();start(ai);
+}
+function reset(){load(DEFAULTS);try{localStorage.removeItem('manaChess2')}catch(e){}apply();start(ai)}
+let W,H,net=null;
+const FLAGS=['tired','hasted','shield','frozen'];
+function pack(){
+  const{n,...cfg}=C;
+  return{t:S.turn,o:S.over,m:S.msg,c:cfg,k:Object.values(T).map(t=>[t[2],t[3]]),
+    p:S.p.map(p=>[p.deck.join(''),p.hand.join(''),p.max,p.mana,+p.land,p.reach]),
+    b:S.b.flatMap((x,i)=>x?[[i,x.k,x.o,FLAGS.reduce((a,f,j)=>a|(x[f]?1<<j:0),0),x.life||0]]:[])};
+}
+function unpack(d){
+  for(const k in d.c)if(k in LABEL)C[k]=+d.c[k];
+  Object.values(T).forEach((t,i)=>{t[2]=+d.k[i][0];t[3]=+d.k[i][1]});
+  apply();
+  S={turn:d.t?1:0,over:!!d.o,msg:String(d.m),sel:null,b:Array(W*H).fill(null),
+    p:d.p.map(a=>({deck:[...a[0]],hand:[...a[1]],max:+a[2],mana:+a[3],land:!!a[4],reach:+a[5]}))};
+  for(const[i,k,o,f,life]of d.b){const x={k,o:o?1:0,life:+life};FLAGS.forEach((n,j)=>x[n]=!!(f&1<<j));S.b[i]=x}
+}
+function say(t){netmsg.textContent=t}
+function push(){
+  if(!net)return;
+  net.v++;
+  if(net.conn&&net.conn.open)net.conn.send({v:net.v,s:pack()});
+}
+function leave(){
+  if(!net)return;
+  const p=net.peer;net=null;p.destroy();say('');
+  load(DEFAULTS);try{const v=localStorage.getItem('manaChess2');if(v)load(v)}catch(e){}apply();
+}
+function connect(id,me){
+  if(!window.Peer)return say('The connection library did not load. Check your internet and reopen the file.');
+  leave();game++;ai=false;
+  if(me===0)start(false,true);
+  const peer=me===0?new Peer('manachess-'+id):new Peer();
+  const n=net={peer,me,conn:null,v:me===0?0:-1,ready:false};
+  say(me===0?'Party code '+id+'. You are White. Waiting for your friend…':'Connecting to '+id+'…');
+  const wire=c=>{
+    n.conn=c;
+    c.on('open',()=>{
+      if(net!==n)return;
+      if(me===0){n.ready=true;c.send({v:n.v,s:pack()});say('Party code '+id+'. You are White. Friend connected.');render()}
+    });
+    c.on('data',d=>{
+      if(net!==n||!(d.v>n.v))return;
+      try{unpack(d.s);n.v=d.v;n.ready=true;say('Party code '+id+'. You are '+NAME[me]+'. Connected.');render()}catch(e){say('Could not read the game.')}
+    });
+    c.on('close',()=>{if(net!==n||n.conn!==c)return;n.ready=false;say(me===0?'Friend disconnected. They can join again with code '+id+'.':'Disconnected. Press Join to try again.');render()});
+  };
+  if(me===0)peer.on('connection',c=>{if(n.conn&&n.conn.open)return c.on('open',()=>c.close());wire(c)});
+  else peer.on('open',()=>wire(peer.connect('manachess-'+id,{reliable:true})));
+  peer.on('error',e=>{if(net===n)say(e.type==='peer-unavailable'?'No game found with that code. Check it and try again.':'Connection problem ('+e.type+'). Try again.')});
+  render();
+}
+function host(){
+  const id=Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random()*32|0]).join('');
+  code.value=id;connect(id,0);
+}
+function joinGame(){
+  const id=code.value.trim().toUpperCase();
+  if(!/^[A-Z0-9]{5}$/.test(id))return say('Enter the 5-character party code.');
+  connect(id,1);
+}
+try{const v=localStorage.getItem('manaChess2');if(v)load(v)}catch(e){load(DEFAULTS)}
+apply();start(true);
+</script></body></html>
