@@ -43,19 +43,19 @@ aside{flex:1;min-width:280px;max-width:460px}h1{font:700 30px Georgia,serif;marg
 <div id="hand" class="fan"></div>
 <p><button class="btn" id="end" onclick="endTurn()">End turn</button> <label><input type="checkbox" id="warn" checked onchange="render()"> Show ! warnings</label></p>
 <details class="box"><summary>How to play</summary>
-<p>Capture the enemy king. Each turn you draw cards and your mana refills. Place one Mana piece per turn in your home rows for +1 max mana while it survives.</p>
+<p>Capture the enemy king. Each turn you draw cards and your mana refills. Place one Mana piece per turn in your home rows for extra max mana while it survives.</p>
 <p>To summon, click a piece card, then a square in your home rows. Summoned pieces can move from your next turn. Each piece moves once per turn.</p>
-<p>Costs are on the cards and in Settings. Hover a piece to see its move cost, and hover an enemy piece to see where it can go (on touch, tap it). Each Captain makes your cheap pieces (cost under 3) cheaper to move. Walls can also go next to any of your pieces. A red ! marks your pieces in danger. A hasted piece can't capture a king.</p>
+<p>Costs are on the cards and in Settings. Hover a piece to see its move cost, and hover an enemy piece to see where it can go (on touch, tap it). Your pieces next to your Flag move for free, and enemies can’t place pieces next to it. Each Flag also discounts moves of cheap pieces (cost under 3). Walls and Flags can also go next to any of your pieces. A red ! marks your pieces in danger. A hasted piece can't capture a king.</p>
 <p>Pieces move as in chess. Pawns may step 2 from home rows and become queens on the far row. There is no castling, en passant or checkmate: a king in danger glows red.</p>
 <p>Spells are used up when cast. Frozen pieces turn blue. Shielded pieces have a gold border and can't be captured or burned until your next turn. </p></details>
-<details class="box"><summary>Settings</summary><div id="cfg"></div><button class="btn" onclick="save()">Save and start new game</button><button class="btn" onclick="reset()">Restore defaults</button></details>
+<details class="box"><summary>Settings</summary><div id="cfg"></div><button class="btn" onclick="save()">Save and start new game</button><button class="btn" onclick="reset()">Restore defaults</button><button class="btn" onclick="showCode()">Show my settings code</button><textarea id="out" rows="4" style="width:100%" readonly hidden aria-label="Settings code"></textarea></details>
 </aside></main>
 <div id="tip"></div>
 <div id="cover"><div><h1 id="who"></h1><button class="btn" onclick="cover.style.display='none'">Show my hand</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const T={P:['Pawn','♟',1,2,1],N:['Knight','♞',3,3,3],B:['Bishop','♝',3,3,3],R:['Rook','♜',5,4,5],Q:['Queen','♛',8,5,9],K:['King','♚',0,1,100],M:['Mana','◆',0,1,2,'+1 max mana on board. Steps like a king, can’t take'],
-O:['Crystal','◈',4,0,3,''],G:['Sage','✪',7,1,6,'1 step diagonally. Draw 1 extra per turn'],C:['Captain','⚑',4,2,4,'No captures. Neighbors move 3 cheaper'],A:['Squire','✕',1,0,1,'1 step diagonally'],W:['Chariot','✚',3,2,3,'Rook moves, up to 3'],L:['Wall','▦',3,0,0,'Immovable, untakeable, 5 turns'],
+O:['Crystal','◈',4,0,3,''],G:['Sage','✪',7,1,6,'1 step diagonally. Draw 1 extra per turn'],C:['Flag','⚑',4,2,4,'No captures. Neighbors move 3 cheaper'],A:['Squire','✕',1,0,1,'1 step diagonally'],W:['Chariot','✚',3,2,3,'Rook moves, up to 3'],L:['Wall','▦',3,0,0,'Immovable, untakeable, 5 turns'],
 V:['Sacrifice','†',0,0,0,'Lose a piece (not king): +3 mana'],Y:['Tribute','‡',0,0,0,'Lose a piece costing over 4: draw 5'],
 I:['Insight','✦',5,0,0,'Draw 3 cards'],E:['Expand','⇈',0,0,0,'Lose 4 max mana: summon 1 row further'],F:['Freeze','❄',2,0,0,'Enemy piece (not king) can’t move next turn'],H:['Haste','➠',4,0,0,'A waiting piece can move now, but can’t take a king'],U:['Surge','⚡',0,0,0,'+2 mana this turn only'],X:['Fireball','✹',5,0,0,'Destroy an enemy minor piece (not rook, queen)'],S:['Shield','⛨',2,0,0,'Your piece can’t be captured for a turn']};
 const isSpell=k=>'IEFHXSUVY'.includes(k);
@@ -70,7 +70,7 @@ function risky(i,j,before){
 }
 function valid(k,i,o){
   const x=S.b[i];
-  if('PNBRQCAWLOGM'.includes(k))return!x&&(home(i,o)||k==='L'&&S.b.some((y,j)=>y&&y.o===o&&near(i,j)));
+  if('PNBRQCAWLOGM'.includes(k))return!x&&!S.b.some((y,j)=>y&&y.k==='C'&&y.o!==o&&near(i,j))&&(home(i,o)||'LC'.includes(k)&&S.b.some((y,j)=>y&&y.o===o&&near(i,j)));
   if(!x)return false;
   if(k==='F')return x.o!==o&&!'KLO'.includes(x.k)&&!x.frozen;
   if(k==='X')return x.o!==o&&'PNBCAWOGM'.includes(x.k)&&!x.shield;
@@ -102,7 +102,7 @@ function start(vs,keep){
     const d=[];for(const[k,n]of Object.entries(C.n))for(let i=0;i<n;i++)d.push(k);
     for(let i=d.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}
     const hand=['M','M','P',...d.splice(0,2)];
-    return{deck:d,hand,max:1,mana:1,land:false,reach:0}})};
+    return{deck:d,hand,max:C.start,mana:C.start,land:false,reach:0}})};
   S.b[(H-1)*W+((W-1)>>1)]={k:'K',o:0};S.b[W>>1]={k:'K',o:1};
   begin('White moves first.');
 }
@@ -142,13 +142,14 @@ const attacked=(sq,by)=>S.b.some((x,i)=>x&&x.o===by&&!(x.frozen&&x.o!==S.turn)&&
 const canMove=i=>{const x=S.b[i];return x&&x.o===S.turn&&!x.tired&&!x.frozen&&!'LO'.includes(x.k)&&S.p[S.turn].mana>=cost(i)};
 const near=(i,j)=>Math.abs((j/W|0)-(i/W|0))<2&&Math.abs(j%W-i%W)<2;
 const count=(k,o)=>S.b.filter(x=>x&&x.k===k&&x.o===o).length;
-const maxMana=o=>Math.max(0,S.p[o].max+count('M',o)+C.crystal*count('O',o));
+const maxMana=o=>Math.max(0,S.p[o].max+C.manaGive*count('M',o)+C.crystal*count('O',o));
 function cost(i){
   const x=S.b[i];
+  if(S.b.some((y,j)=>y&&j!==i&&y.k==='C'&&y.o===x.o&&near(i,j)))return 0;
   return Math.max(0,T[x.k][3]-(T[x.k][2]<3?C.disc*count('C',x.o):0));
 }
 function playMana(n){const p=S.p[S.turn];p.hand.splice(n,1);p.max++;p.mana++;p.land=true;S.msg='Max mana is now '+maxMana(S.turn)+'.'}
-function summon(n,sq){const p=S.p[S.turn],k=p.hand.splice(n,1)[0];p.mana-=T[k][2];S.b[sq]={k,o:S.turn,tired:true,life:C.wall};if(k==='M'){p.land=true;p.mana++}S.msg=NAME[S.turn]+' summoned a '+T[k][0]+'.'}
+function summon(n,sq){const p=S.p[S.turn],k=p.hand.splice(n,1)[0];p.mana-=T[k][2];S.b[sq]={k,o:S.turn,tired:true,life:C.wall};if(k==='M'){p.land=true;p.mana+=C.manaGive}S.msg=NAME[S.turn]+' summoned a '+T[k][0]+'.'}
 function move(i,j){
   const x=S.b[i],t=S.b[j];S.p[x.o].mana-=cost(i);x.tired=true;S.b[j]=x;S.b[i]=null;
   if(x.k==='P'&&(j/W|0)===(x.o?H-1:0))x.k='Q';
@@ -283,8 +284,8 @@ function fan(el,p,own){
   el.onmousemove=v=>lift(pick(v));el.onmouseleave=()=>lift(-1);
   el.onclick=v=>{if(own&&v.target===el){const k=pick(v);if(k>=0)clickCard(k)}};
 }
-const C={w:8,h:10,draw:2,rows:2,surge:2,sac:3,expand:4,disc:1,crystal:2,wall:5,n:{M:16,O:10,G:2,P:10,N:4,B:4,R:4,Q:2,C:2,A:4,W:3,L:2,I:2,E:2,F:2,H:2,X:2,S:2,U:5,V:2,Y:2}};
-const LABEL={w:'Board width',h:'Board height',draw:'Cards drawn per turn',rows:'Home rows',surge:'Surge mana',sac:'Sacrifice mana',expand:'Expand: max mana lost',disc:'Captain discount',crystal:'Crystal max mana',wall:'Wall turns'};
+const C={w:8,h:10,draw:2,rows:2,surge:2,sac:3,expand:4,disc:1,crystal:2,manaGive:1,start:1,wall:5,n:{M:16,O:10,G:2,P:10,N:4,B:4,R:4,Q:2,C:2,A:4,W:3,L:2,I:2,E:2,F:2,H:2,X:2,S:2,U:5,V:2,Y:2}};
+const LABEL={w:'Board width',h:'Board height',draw:'Cards drawn per turn',rows:'Home rows',surge:'Surge: mana this turn',sac:'Sacrifice: mana gained',expand:'Expand: max mana lost',disc:'Flag: discount on cheap pieces',crystal:'Crystal: max mana',manaGive:'Mana piece: max mana',start:'Starting max mana',wall:'Wall turns'};
 const snapshot=()=>JSON.stringify({C,T:Object.fromEntries(Object.entries(T).map(([k,t])=>[k,[t[2],t[3]]]))});
 const DEFAULTS=snapshot();
 function load(json){
@@ -294,7 +295,7 @@ function load(json){
 function apply(){
   W=C.w;H=C.h;
   T.E[5]='Lose '+C.expand+' max mana: summon 1 row further';T.U[5]='+'+C.surge+' mana this turn only';
-  T.V[5]='Lose a piece (not king): +'+C.sac+' mana';T.C[5]='No captures. Cheap pieces move '+C.disc+' less';T.O[5]='+'+C.crystal+' max mana while on board. Can’t move';
+  T.V[5]='Lose a piece (not king): +'+C.sac+' mana';T.C[5]='Neighbors move free. Blocks enemy spawns';T.M[5]='+'+C.manaGive+' max mana. King steps, can’t take';T.O[5]='+'+C.crystal+' max mana while on board. Can’t move';
   T.L[5]='Immovable, untakeable, '+C.wall+' turns';
   board.style.setProperty('--w',W);board.style.setProperty('--h',H);
   const num=(id,v)=>v==null?'':`<input type="number" min="0" max="99" id="${id}" value="${v}" aria-label="${id}">`;
@@ -310,6 +311,7 @@ function readCfg(){
 function persist(){try{localStorage.setItem('manaChess3',snapshot())}catch(e){}}
 function save(){readCfg();persist();start(ai)}
 cfg.onchange=()=>{if(net&&net.me===1)return;readCfg();persist()};
+function showCode(){const o=$('out');o.hidden=false;o.value=snapshot();o.select()}
 function reset(){load(DEFAULTS);try{localStorage.setItem('manaChess3',DEFAULTS)}catch(e){}apply();start(ai)}
 let W,H,net=null;
 const FLAGS=['tired','hasted','shield','frozen'];
