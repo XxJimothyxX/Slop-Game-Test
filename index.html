@@ -26,6 +26,8 @@ aside{flex:1;min-width:280px;max-width:460px}h1{font:700 30px Georgia,serif;marg
 #tip{position:fixed;pointer-events:none;width:26px;height:26px;border-radius:50%;background:#1769aa;color:#fff;border:2px solid #fff;font:700 13px/22px system-ui;text-align:center;display:none;z-index:20}
 .sq.peek{background-image:radial-gradient(circle,#e0364c 0 22%,transparent 24%)}
 #board.flip,#board.flip .sq{transform:rotate(180deg)}#code{width:90px;font:inherit;padding:8px;text-transform:uppercase}
+.card .cost{align-self:flex-start;background:var(--mana);color:var(--panel);border-radius:50%;width:24px;height:24px;line-height:24px;font-size:14px}.card i{margin:auto;font-size:42px!important}
+#big{text-align:center;min-height:250px}#big i{display:block;font:normal 90px/1.2 "Segoe UI Symbol","DejaVu Sans",serif}#big h2{margin:4px 0}
 #cfg input{width:56px;font:inherit}#cfg td{padding:2px 4px}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
 .card i{font-style:normal;font-size:30px;font-family:"Segoe UI Symbol","DejaVu Sans",serif}.card.mc{border-color:var(--mana)}.card.sel{outline:3px solid #e9b93f}.card.no{filter:grayscale(1) brightness(.75)}
@@ -45,10 +47,11 @@ aside{flex:1;min-width:280px;max-width:460px}h1{font:700 30px Georgia,serif;marg
 <details class="box"><summary>How to play</summary>
 <p>Capture the enemy king. Each turn you draw cards and your mana refills. Place one Mana piece per turn in your home rows for extra max mana while it survives.</p>
 <p>To summon, click a piece card, then a square in your home rows. Summoned pieces can move from your next turn. Each piece moves once per turn.</p>
-<p>Costs are on the cards and in Settings. Hover a piece to see its move cost, and hover an enemy piece to see where it can go (on touch, tap it). Your pieces next to your Flag move for free, and enemies can’t place pieces next to it. Each Flag also discounts moves of cheap pieces (cost under 3). Walls and Flags can also go next to any of your pieces. A red ! marks your pieces in danger. A hasted piece can't capture a king.</p>
+<p>Costs are on the cards and in Settings. Hover a piece to see its move cost, and hover an enemy piece to see where it can go (on touch, tap it). You can place pieces next to your Flag, and enemies can’t place pieces next to it. Each Flag also discounts moves of cheap pieces (cost under 3). Walls and Flags can also go next to any of your pieces. A red ! marks your pieces in danger. A hasted piece can't capture a king.</p>
 <p>Pieces move as in chess. Pawns may step 2 from home rows and become queens on the far row. There is no castling, en passant or checkmate: a king in danger glows red.</p>
 <p>Spells are used up when cast. Frozen pieces turn blue. Shielded pieces have a gold border and can't be captured or burned until your next turn. </p></details>
-<details class="box"><summary>Settings</summary><div id="cfg"></div><button class="btn" onclick="save()">Save and start new game</button><button class="btn" onclick="reset()">Restore defaults</button><button class="btn" onclick="showCode()">Show my settings code</button><textarea id="out" rows="4" style="width:100%" readonly hidden aria-label="Settings code"></textarea></details>
+<details class="box"><summary>Settings</summary><div id="cfg"></div><button class="btn" onclick="save()">Save and start new game</button><button class="btn" onclick="reset()">Restore defaults</button><p><button class="btn" onclick="copyCode()">Copy settings</button><button class="btn" onclick="pasteCode()">Apply pasted settings</button><textarea id="out" rows="4" style="width:100%" placeholder="Paste a settings code here" aria-label="Settings code"></textarea><span id="pmsg" aria-live="polite"></span></p></details>
+<div id="big" class="box" aria-live="polite">Hover a card to see what it does.</div>
 </aside></main>
 <div id="tip"></div>
 <div id="cover"><div><h1 id="who"></h1><button class="btn" onclick="cover.style.display='none'">Show my hand</button></div></div>
@@ -70,7 +73,7 @@ function risky(i,j,before){
 }
 function valid(k,i,o){
   const x=S.b[i];
-  if('PNBRQCAWLOGM'.includes(k))return!x&&!S.b.some((y,j)=>y&&y.k==='C'&&y.o!==o&&near(i,j))&&(home(i,o)||'LC'.includes(k)&&S.b.some((y,j)=>y&&y.o===o&&near(i,j)));
+  if('PNBRQCAWLOGM'.includes(k))return!x&&!S.b.some((y,j)=>y&&y.k==='C'&&y.o!==o&&near(i,j))&&(home(i,o)||S.b.some((y,j)=>y&&y.k==='C'&&y.o===o&&near(i,j))||'LC'.includes(k)&&S.b.some((y,j)=>y&&y.o===o&&near(i,j)));
   if(!x)return false;
   if(k==='F')return x.o!==o&&!'KLO'.includes(x.k)&&!x.frozen;
   if(k==='X')return x.o!==o&&'PNBCAWOGM'.includes(x.k)&&!x.shield;
@@ -145,7 +148,6 @@ const count=(k,o)=>S.b.filter(x=>x&&x.k===k&&x.o===o).length;
 const maxMana=o=>Math.max(0,S.p[o].max+C.manaGive*count('M',o)+C.crystal*count('O',o));
 function cost(i){
   const x=S.b[i];
-  if(S.b.some((y,j)=>y&&j!==i&&y.k==='C'&&y.o===x.o&&near(i,j)))return 0;
   return Math.max(0,T[x.k][3]-(T[x.k][2]<3?C.disc*count('C',x.o):0));
 }
 function playMana(n){const p=S.p[S.turn];p.hand.splice(n,1);p.max++;p.mana++;p.land=true;S.msg='Max mana is now '+maxMana(S.turn)+'.'}
@@ -261,6 +263,27 @@ function render(){
   fan(hand,p,true);fan(foe,o,false);
   $('end').disabled=!mine();
 }
+function describe(k){
+  return{
+  P:'Moves 1 square forward, or 2 from your home rows. Captures 1 square diagonally forward. Becomes a Queen on the far row.',
+  N:'Jumps in an L shape, over any pieces in the way.',B:'Moves any distance diagonally.',R:'Moves any distance in a straight line.',Q:'Moves any distance, straight or diagonally.',
+  M:'Place in your home rows or next to your Flag, one per turn. Gives +'+C.manaGive+' max mana while on the board, usable right away. Steps 1 square any way but cannot capture.',
+  O:'Place in your home rows or next to your Flag. Gives +'+C.crystal+' max mana while on the board, starting next turn. Cannot move.',
+  G:'Steps 1 square diagonally. You draw 1 extra card each turn while it is on the board.',
+  C:'Place in your home rows or next to your piece. Steps 1 square any way but cannot capture. You can place your pieces on the squares next to it. Enemies cannot place pieces next to it. Your pieces that cost under 3 move for '+C.disc+' less.',
+  A:'Steps 1 square diagonally.',W:'Moves in a straight line, up to 3 squares.',
+  L:'Place in your home rows or next to your piece. Cannot move or be captured. Disappears after '+C.wall+' of your turns.',
+  I:'Draw 3 cards.',E:'Permanently lose '+C.expand+' max mana. You can place pieces 1 row further out. Works up to 3 times.',
+  F:'An enemy piece cannot move on its next turn. Not the King, a Wall or a Crystal.',
+  H:'One of your waiting or already moved pieces can move now. It cannot capture a King.',
+  X:'Destroy an enemy piece. Not a King, Queen, Rook or Wall.',
+  S:'One of your pieces cannot be captured until your next turn.',U:'Gain '+C.surge+' mana for this turn only.',
+  V:'Remove one of your pieces (not the King) to gain '+C.sac+' mana.',Y:'Remove one of your pieces that costs more than 4 to draw 5 cards.'}[k];
+}
+function showBig(k){
+  const moves='PNBRQCAWGM'.includes(k);
+  $('big').innerHTML=`<h2>${T[k][0]}</h2><i>${g(k)}</i><p><b>Costs ${T[k][2]} mana${moves?', '+T[k][3]+' mana to move':''}</b></p><p>${describe(k)}</p>`;
+}
 function fan(el,p,own){
   el.innerHTML='';
   const n=p.hand.length,w=own?90:74,mid=(n-1)/2;
@@ -271,8 +294,8 @@ function fan(el,p,own){
     const a=d*Math.min(6,36/n),y=d*d*Math.min(3,60/(n*n));
     e.style.setProperty('--r',(own?a:-a)+'deg');e.style.setProperty('--y',(own?y-(sel?16:0):-y)+'px');
     if(j)e.style.marginLeft=gap+'px';
-    const text=isSpell(k)?(T[k][2]?T[k][2]+' mana. ':'')+T[k][5]:'Cost '+T[k][2]+('LO'.includes(k)?'. ':', move '+T[k][3]+'. ')+(T[k][5]||'');
-    e.innerHTML=`<b>${T[k][0]}</b><i>${g(k)}</i><span>${text}</span>`;
+    e.innerHTML=`<b class="cost">${T[k][2]}</b><i>${g(k)}</i>`;
+    e.setAttribute('aria-label',T[k][0]+', cost '+T[k][2]);e.onfocus=()=>showBig(k);
     if(own)e.onclick=()=>clickCard(j);
     el.append(e)});
   const pick=v=>{
@@ -280,7 +303,7 @@ function fan(el,p,own){
     if(!z||x<c[0].offsetLeft-12||x>z.offsetLeft+z.offsetWidth+12)return-1;
     let k=0;for(let j=1;j<c.length;j++)if(c[j].offsetLeft<=x)k=j;return k;
   };
-  const lift=k=>[...el.children].forEach((c,j)=>c.classList.toggle('up',j===k));
+  const lift=k=>{[...el.children].forEach((c,j)=>c.classList.toggle('up',j===k));if(k>=0)showBig(p.hand[k])};
   el.onmousemove=v=>lift(pick(v));el.onmouseleave=()=>lift(-1);
   el.onclick=v=>{if(own&&v.target===el){const k=pick(v);if(k>=0)clickCard(k)}};
 }
@@ -295,7 +318,7 @@ function load(json){
 function apply(){
   W=C.w;H=C.h;
   T.E[5]='Lose '+C.expand+' max mana: summon 1 row further';T.U[5]='+'+C.surge+' mana this turn only';
-  T.V[5]='Lose a piece (not king): +'+C.sac+' mana';T.C[5]='Neighbors move free. Blocks enemy spawns';T.M[5]='+'+C.manaGive+' max mana. King steps, can’t take';T.O[5]='+'+C.crystal+' max mana while on board. Can’t move';
+  T.V[5]='Lose a piece (not king): +'+C.sac+' mana';T.C[5]='Place pieces beside it. Blocks enemy spawns';T.M[5]='+'+C.manaGive+' max mana. King steps, can’t take';T.O[5]='+'+C.crystal+' max mana while on board. Can’t move';
   T.L[5]='Immovable, untakeable, '+C.wall+' turns';
   board.style.setProperty('--w',W);board.style.setProperty('--h',H);
   const num=(id,v)=>v==null?'':`<input type="number" min="0" max="99" id="${id}" value="${v}" aria-label="${id}">`;
@@ -311,7 +334,21 @@ function readCfg(){
 function persist(){try{localStorage.setItem('manaChess3',snapshot())}catch(e){}}
 function save(){readCfg();persist();start(ai)}
 cfg.onchange=()=>{if(net&&net.me===1)return;readCfg();persist()};
-function showCode(){const o=$('out');o.hidden=false;o.value=snapshot();o.select()}
+function copyCode(){
+  const o=$('out');o.value=snapshot();o.select();
+  const done=()=>$('pmsg').textContent='Copied.',manual=()=>$('pmsg').textContent='Code selected. Press Ctrl+C or Cmd+C to copy it.';
+  try{navigator.clipboard.writeText(o.value).then(done,manual)}catch(e){manual()}
+}
+function pasteCode(){
+  const num=(v,old)=>Number.isFinite(v)?Math.min(99,Math.max(0,Math.round(v))):old;
+  try{
+    const d=JSON.parse($('out').value.trim());if(!d.C||!d.T)throw 0;
+    for(const k in LABEL)C[k]=num(d.C[k],C[k]);
+    for(const k in C.n)C.n[k]=num((d.C.n||{})[k],C.n[k]);
+    for(const k in T)if(d.T[k]){T[k][2]=num(d.T[k][0],T[k][2]);T[k][3]=num(d.T[k][1],T[k][3])}
+  }catch(e){return $('pmsg').textContent='That is not a complete settings code. Copy it again and paste all of it.'}
+  apply();readCfg();persist();start(ai);$('pmsg').textContent='Settings applied and saved. New game started.';
+}
 function reset(){load(DEFAULTS);try{localStorage.setItem('manaChess3',DEFAULTS)}catch(e){}apply();start(ai)}
 let W,H,net=null;
 const FLAGS=['tired','hasted','shield','frozen'];
